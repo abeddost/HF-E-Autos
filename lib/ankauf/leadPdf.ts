@@ -1,7 +1,8 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import pdfMake from "pdfmake";
+// The self-contained build avoids loading ESM-only fontkit via CommonJS on Vercel.
+import pdfMake from "pdfmake/build/pdfmake";
 import fonts from "pdfmake/build/vfs_fonts";
 import type { Column, Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
 import sharp from "sharp";
@@ -9,11 +10,7 @@ import { leadSections, type LeadSection } from "./leadSections";
 import { photoLabels, type Lead } from "./schema";
 
 pdfMake.setUrlAccessPolicy(() => false);
-pdfMake.setLocalAccessPolicy(() => false);
-pdfMake.setFonts({ Roboto: {
-  normal: Buffer.from(fonts["Roboto-Regular.ttf"] as string, "base64"),
-  bold: Buffer.from(fonts["Roboto-Medium.ttf"] as string, "base64"),
-} });
+pdfMake.addVirtualFileSystem(fonts);
 
 const blue = "#1049D8";
 const muted = "#52627A";
