@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { CarFront, ChevronRight, Inbox as InboxIcon, LockKeyhole, LogOut, Mail, Phone, RefreshCw, Search, X } from "lucide-react";
+import { CarFront, ChevronRight, FileDown, LoaderCircle, Inbox as InboxIcon, LockKeyhole, LogOut, Mail, Phone, RefreshCw, Search, X } from "lucide-react";
 import { formatMileage, statuses, type Lead } from "@/lib/ankauf/schema";
 import { LeadDetails } from "./LeadDetails";
 import { listLeads, login, logout, updateLead } from "./actions";
@@ -38,6 +38,41 @@ const colors = {
   "Gekauft": "bg-green-50 text-green-800",
   "Abgesagt": "bg-slate-100 text-slate-600",
 };
+
+function PdfButton({ lead, onError, disabled }: { lead: Lead; onError: (message: string) => void; disabled: boolean }) {
+  const [busy, setBusy] = useState(false);
+
+  async function download() {
+    setBusy(true);
+    onError("");
+    try {
+      const response = await fetch(`/admin/leads/${lead.id}/pdf`, { cache: "no-store" });
+      if (response.status === 401) return onError("Sitzung abgelaufen. Bitte melden Sie sich erneut an.");
+      if (!response.ok || response.headers.get("content-type") !== "application/pdf") throw new Error();
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `HF-Ankaufsanfrage-${lead.id.slice(0, 8)}.pdf`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      onError("PDF konnte nicht erstellt werden. Bitte versuchen Sie es erneut.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <button type="button" disabled={disabled || busy} onClick={download} aria-busy={busy}
+      aria-label={`PDF herunterladen für ${lead.make} ${lead.model}, ${lead.name}`}
+      title="PDF mit gespeicherten Angaben und internen Notizen herunterladen"
+      className="flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-blue-100 bg-blue-50 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50">
+      {busy ? <LoaderCircle size={17} className="animate-spin" /> : <FileDown size={17} />} PDF
+    </button>
+  );
+}
 
 export function Inbox({ initial, local }: { initial: Page; local: boolean }) {
   const [result, setResult] = useState(initial);
@@ -99,18 +134,23 @@ export function Inbox({ initial, local }: { initial: Page; local: boolean }) {
         </form>
         {error && <p className={errorText + " px-5 pb-4"} role="alert">{error}</p>}
         {saved && <p role="status" className="px-5 pb-4 text-sm text-green-700">Änderungen gespeichert.</p>}
-        <div className="hidden grid-cols-[2fr_2fr_1.2fr_1.2fr_20px] gap-4 border-y border-slate-200 bg-slate-50 px-6 py-3 text-xs font-medium text-slate-500 md:grid">
+        <div className="hidden grid-cols-[2fr_2fr_1.2fr_1.2fr_20px] gap-4 border-y border-slate-200 bg-slate-50 py-3 pr-[120px] pl-6 text-xs font-medium text-slate-500 md:grid">
           <span>Fahrzeug</span><span>Kontakt</span><span>Eingang</span><span>Status</span>
         </div>
         {leads.map(lead => (
-          <button type="button" key={lead.id} disabled={loading} onClick={() => { setActive(lead); setSaved(false); }}
-            className="grid w-full cursor-pointer grid-cols-2 items-center gap-4 border-b border-slate-100 px-5 py-5 text-left text-sm wrap-anywhere hover:bg-blue-50/50 md:grid-cols-[2fr_2fr_1.2fr_1.2fr_20px] md:px-6">
-            <span><strong>{lead.make} {lead.model}</strong><span className="mt-1 block text-slate-500">{lead.year} · {formatMileage(lead)}</span></span>
-            <span>{lead.name}<span className="mt-1 block text-slate-500">{lead.email}</span></span>
-            <span className="text-slate-500">{date.format(new Date(lead.created_at))}</span>
-            <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${colors[lead.status]}`}>{lead.status}</span>
-            <ChevronRight className="hidden text-slate-400 md:block" size={18} />
-          </button>
+          <div key={lead.id} className="relative flex items-center border-b border-slate-100 md:pr-6">
+            <button type="button" disabled={loading} onClick={() => { setActive(lead); setSaved(false); }}
+              className="grid min-w-0 flex-1 cursor-pointer grid-cols-2 items-center gap-3 px-5 py-5 text-left text-sm wrap-anywhere hover:bg-blue-50/50 md:grid-cols-[2fr_2fr_1.2fr_1.2fr_20px] md:gap-4 md:px-6">
+              <span className="max-md:col-span-2 max-md:pr-20"><strong>{lead.make} {lead.model}</strong><span className="mt-1 block text-slate-500">{lead.year} · {formatMileage(lead)}</span></span>
+              <span className="max-md:col-span-2">{lead.name}<span className="mt-1 block text-slate-500">{lead.email}</span></span>
+              <span className="text-slate-500">{date.format(new Date(lead.created_at))}</span>
+              <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${colors[lead.status]}`}>{lead.status}</span>
+              <ChevronRight className="hidden text-slate-400 md:block" size={18} />
+            </button>
+            <div className="max-md:absolute max-md:top-5 max-md:right-4">
+              <PdfButton lead={lead} onError={setError} disabled={loading} />
+            </div>
+          </div>
         ))}
         {!leads.length && (
           <div className="grid justify-items-center gap-3 px-5 py-20 text-center">
@@ -135,6 +175,7 @@ function Details({ lead, close, saved }: { lead: Lead; close: () => void; saved:
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [pdfError, setPdfError] = useState("");
   useEffect(() => { dialog.current?.showModal(); }, []);
 
   async function save(form: FormData) {
@@ -159,8 +200,12 @@ function Details({ lead, close, saved }: { lead: Lead; close: () => void; saved:
           <div className="flex items-center gap-2 text-sm text-slate-500"><CarFront size={17} />{date.format(new Date(lead.created_at))}</div>
           <h2 id="lead-title" className="mt-2 text-2xl font-semibold wrap-anywhere">{lead.make} {lead.model}</h2>
         </div>
-        <button className={secondary} type="button" onClick={close} disabled={pending} aria-label="Schließen"><X size={17} /></button>
+        <div className="flex shrink-0 items-center gap-2">
+          <PdfButton lead={lead} onError={setPdfError} disabled={pending} />
+          <button className={secondary} type="button" onClick={close} disabled={pending} aria-label="Schließen"><X size={17} /></button>
+        </div>
       </div>
+      {pdfError && <p role="alert" className={errorText + " mt-3"}>{pdfError}</p>}
       <div className="my-5 grid gap-2 rounded-xl bg-blue-50 p-4 text-sm wrap-anywhere">
         <strong>{lead.name} · {lead.zip} {lead.details?.city}</strong>
         <a href={`mailto:${lead.email}`} className="flex items-center gap-2 text-blue-700"><Mail size={15} />{lead.email}</a>

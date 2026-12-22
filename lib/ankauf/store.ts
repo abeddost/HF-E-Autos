@@ -1,9 +1,10 @@
 import "server-only";
 import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
-import type { Lead } from "./schema";
+import { photoBucket, type Lead } from "./schema";
 
 const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -21,6 +22,19 @@ export function supabase(token?: string) {
       fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
     },
   });
+}
+
+export const leadColumns = "id,created_at,make,model,year,mileage,capacity,soh,condition,accident,price,message,name,zip,email,phone,privacy,details,photos,status,notes,revision";
+
+// Call only with an authenticated admin session and validated UUIDs.
+export async function readPhoto(db: ReturnType<typeof supabase> | null, lead: string, photo: string) {
+  const path = `${lead}/${photo}.jpg`;
+  if (db) {
+    const { data } = await db.storage.from(photoBucket).download(path);
+    return data ? new Uint8Array(await data.arrayBuffer()) : null;
+  }
+  if (!local) throw new Error("Local storage disabled");
+  return readFile(`.ankauf/${path}`).then(file => new Uint8Array(file)).catch(() => null);
 }
 
 // Synchronous read/modify/write is limited to a single local development server.

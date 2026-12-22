@@ -7,6 +7,7 @@ const deviceSizes = [640, 1024, 1600];
 const imageSizes = [240];
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["pdfmake"],
   images: {
     loader: "custom",
     loaderFile: "./lib/imageLoader.ts",

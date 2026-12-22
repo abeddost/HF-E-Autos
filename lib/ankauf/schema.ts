@@ -23,7 +23,6 @@ const optionalAnswers = ["Ja", "Nein", "Unbekannt"] as const;
 const choices = {
   fuel: ["Elektro", "Plug-in-Hybrid (Benzin)", "Plug-in-Hybrid (Diesel)", "Hybrid (Benzin)", "Hybrid (Diesel)"],
   gearbox: ["Automatik", "Schaltgetriebe", "Halbautomatik", "Direktantrieb"],
-  unit: ["PS", "kW"],
   body: ["Limousine", "Kombi", "Kleinwagen", "Kompaktwagen", "SUV / Geländewagen", "Coupé", "Cabrio / Roadster", "Van / Bus", "Transporter", "Pick-up", "Sonstige"],
   doors: ["2", "3", "4", "5", "6 oder mehr"],
   condition: ["Sehr gut", "Gut", "Gebrauchsspuren", "Beschädigt", "Nicht fahrbereit"],
@@ -58,10 +57,6 @@ export function currentMonth() {
 }
 const historyDate = optional(monthDate.refine(value => value <= currentMonth(), "Das Datum liegt in der Zukunft."));
 
-const vehicle = z.object({
-  make: short, model: short, variant: text(120),
-  month: z.string().regex(/^(0[1-9]|1[0-2])$/), year: number(1990, new Date().getFullYear()),
-});
 const km = (distance: number) => distance.toLocaleString("de-DE");
 export const mileageBands = Array.from({ length: 51 }, (_, index) =>
   index === 50 ? "Ab 500.000 km" : `${km(index * 10000)} – ${km((index + 1) * 10000)} km`
@@ -69,10 +64,28 @@ export const mileageBands = Array.from({ length: 51 }, (_, index) =>
 export function formatMileage(lead: Pick<Lead, "mileage" | "details">) {
   return lead.details ? mileageBands[lead.mileage / 10000] : `${km(lead.mileage)} km`;
 }
+const vehicle = z.object({
+  make: short, model: short, mileage: z.enum(mileageBands),
+  month: z.string().regex(/^(0[1-9]|1[0-2])$/), year: number(1990, new Date().getFullYear()),
+});
+
+// Use a single choice for both units. Round the upper bounds once so
+// consecutive bands cover every integer kW value without overlapping.
+const powerBands = Array.from({ length: 13 }, (_, index) => {
+  const lower = index * 50;
+  const upper = lower + 50;
+  const kw = (ps: number) => Math.round(ps * 0.73549875);
+  const label = index === 0 ? "Bis 50 PS (bis 37 kW)"
+    : index === 12 ? `Über 600 PS (über ${kw(lower)} kW)`
+    : `${lower + 1}–${upper} PS (${kw(lower) + 1}–${kw(upper)} kW)`;
+  return { label, minPS: String(lower + 1) };
+});
+export const powerOptions = powerBands.map(band => band.label);
+
 const drive = z.object({
-  mileage: z.enum(mileageBands), fuel: z.enum(choices.fuel), gearbox: z.enum(choices.gearbox),
-  power: number(1, 5000, true), unit: z.enum(choices.unit), body: z.enum(choices.body),
-  color: text(60), doors: optional(z.enum(choices.doors)),
+  fuel: z.enum(choices.fuel), gearbox: z.enum(choices.gearbox),
+  power: z.enum(powerOptions), body: z.enum(choices.body),
+  variant: text(120), color: text(60), doors: optional(z.enum(choices.doors)),
   vin: optional(text(17).toUpperCase().regex(/^[A-HJ-NPR-Z0-9]{17}$/, "Bitte die 17-stellige FIN ohne I, O und Q eingeben.")),
 });
 const condition = z.object({
@@ -117,13 +130,8 @@ function registrationValid(value: z.infer<typeof vehicle>) {
 const dateError = { path: ["month"], message: "Die Erstzulassung liegt in der Zukunft." };
 export const steps = [
   ["Fahrzeugdaten", vehicle.refine(registrationValid, dateError)],
-  ["Antrieb & Karosserie", drive],
-  ["Fahrzeugzustand", condition],
-  ["Wartung & Historie", history],
-  ["Ausstattung", features],
-  ["Batterie & Laden", battery],
-  ["Verkaufsinformationen", sale],
-  ["Fahrzeugfotos", photos],
+  ["Fahrzeugdetails", z.object({ ...drive.shape, ...history.shape, ...battery.shape, ...features.shape })],
+  ["Zustand & Verkauf", z.object({ ...condition.shape, ...sale.shape, ...photos.shape })],
   ["Kontaktdaten", contact],
 ] as const;
 
@@ -139,6 +147,10 @@ const storedDetails = answers.omit({
   id: true, website: true, photos: true, make: true, model: true, year: true, mileage: true,
   condition: true, message: true, capacity: true, soh: true, price: true,
   phone: true, email: true, zip: true, privacy: true,
+}).extend({
+  power: number(1, 5000, true),
+  unit: z.enum(["PS", "kW"]),
+  powerBand: z.enum(powerOptions).optional(),
 });
 export const storedFields = z.object({
   details: storedDetails.nullable().catch(null),
@@ -157,7 +169,12 @@ function numeric(value: string) {
 // Keep the original indexed columns and add the extended questionnaire as JSON.
 export function toLead(input: z.infer<typeof submission>) {
   const { id, website, photos, make, model, year, mileage, condition, message,
-    capacity, soh, price, phone, email, zip, privacy, ...details } = input;
+    capacity, soh, price, phone, email, zip, privacy, power, ...rest } = input;
+  // Existing leads have exact power + unit. For ranges the database keeps
+  // the lower bound for sorting and the full label for display.
+  const band = powerBands.find(item => item.label === power);
+  if (!band) throw new Error("Invalid power band");
+  const details = { ...rest, power: band.minPS, unit: "PS" as const, powerBand: band.label };
   if (website) throw new Error("Invalid input");
   if (details.fuel === "Elektro") details.oilChange = "";
   if (details.accidentFree !== "Nein") details.repairs = "";
@@ -170,7 +187,7 @@ export function toLead(input: z.infer<typeof submission>) {
   };
 }
 export type Lead = Omit<ReturnType<typeof toLead>, "details" | "photos"> & {
-  details: ReturnType<typeof toLead>["details"] | null;
+  details: z.infer<typeof storedDetails> | null;
   photos: Photo[];
   created_at: string;
 } & z.infer<typeof leadUpdate>;

@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { adminSession, beginSession, endSession, readLeads, writeLeads } from "@/lib/ankauf/store";
+import { adminSession, beginSession, endSession, leadColumns, readLeads, writeLeads } from "@/lib/ankauf/store";
 import { leadUpdate, statuses, storedFields, type Lead } from "@/lib/ankauf/schema";
 
 export async function login(_: string, form: FormData) {
@@ -43,7 +43,7 @@ export async function listLeads(input: unknown) {
     return { leads: matches.slice(start, start + size), count: matches.length, size };
   }
   let request = session.db.from("hf_ankauf_leads")
-    .select("id,created_at,make,model,year,mileage,capacity,soh,condition,accident,price,message,name,zip,email,phone,privacy,details,photos,status,notes,revision", { count: "exact" })
+    .select(leadColumns, { count: "exact" })
     .order("created_at", { ascending: false }).order("id").range(start, start + size - 1);
   if (status) request = request.eq("status", status);
   if (query) request = request.ilike("search_text", `%${query.replace(/[\\%_]/g, "\\$&")}%`);

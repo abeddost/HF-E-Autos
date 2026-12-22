@@ -4,9 +4,10 @@ import Image from "next/image";
 import { useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ArrowUpRight } from "lucide-react";
 import { models } from "@/lib/ankauf/models";
-import { choices, currentMonth, equipment, mileageBands, steps, type Field } from "@/lib/ankauf/schema";
+import { choices, currentMonth, equipment, mileageBands, powerOptions, steps, type Field } from "@/lib/ankauf/schema";
 import { submitLead, uploadPhoto } from "@/app/auto-verkaufen/actions";
 import { site } from "@/lib/site";
+import { HuPicker } from "./HuPicker";
 import { Photos, type Selection } from "./Photos";
 import styles from "./form.module.css";
 
@@ -21,7 +22,7 @@ const years = Array.from({ length: currentYear - 1989 }, (_, i) => String(curren
 const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
 const initial = {
   make: "", model: "", customMake: "", customModel: "", year: "", month: "", variant: "",
-  mileage: "", fuel: "", gearbox: "", power: "", unit: "PS", body: "", color: "", doors: "", vin: "",
+  mileage: "", fuel: "", gearbox: "", power: "", body: "", color: "", doors: "", vin: "",
   condition: "", roadworthy: "", accidentFree: "", repairs: "", engineDamage: "", gearboxDamage: "",
   defects: "", lights: "", scratches: "", rust: "", hail: "", nonSmoker: "", message: "",
   hu: "", previousOwners: "", serviceBook: "", inspection: "", oilChange: "", keys: "", tires: "", extraTires: "",
@@ -50,21 +51,34 @@ export function SellerForm() {
   const make = manualMake ? values.customMake : values.make;
   const model = manualModel ? values.customModel : values.model;
   const finalStep = step === steps.length - 1;
-  const optionalStep = [4, 5, 7].includes(step);
-  const canSkip = (step === 4 && !values.equipment.length && !values.extras)
-    || (step === 5 && !values.capacity && !values.soh && !values.range && !values.warranty && !values.cable && !values.certificate)
-    || (step === 7 && !photos.length);
-  const noHu = ["Abgelaufen", "Keine HU"].includes(values.hu);
+  const [customDrive, setCustomDrive] = useState(false);
+  const [customCondition, setCustomCondition] = useState(false);
+  const immobile = values.condition === "Nicht fahrbereit";
+
+  function patch(changes: Partial<typeof initial>) {
+    setValues(previous => ({ ...previous, ...changes }));
+    setErrors(previous => {
+      const remaining = { ...previous };
+      for (const key of Object.keys(changes)) {
+        delete remaining[key === "customMake" ? "make" : key === "customModel" ? "model" : key];
+      }
+      return remaining;
+    });
+  }
 
   function change<K extends keyof typeof initial>(field: K, value: (typeof initial)[K]) {
-    setValues(previous => ({
-      ...previous, [field]: value,
-      ...(field === "make" && value !== previous.make && { model: "", customModel: "" }),
+    if (field === "condition" && value === "Nicht fahrbereit") {
+      setCustomCondition(true);
+      patch({ condition: value, roadworthy: "Nein" });
+      return;
+    }
+    patch({
+      [field]: value,
+      ...(field === "make" && value !== values.make && { model: "", customModel: "" }),
       ...(field === "accidentFree" && value !== "Nein" && { repairs: "" }),
       ...(field === "fuel" && value === "Elektro" && { oilChange: "" }),
-    }));
-    const key = field === "customMake" ? "make" : field === "customModel" ? "model" : field;
-    setErrors(previous => ({ ...previous, [key]: "", ...(field === "make" && { model: "" }) }));
+      ...(field === "condition" && immobile && { roadworthy: "" }),
+    });
   }
 
   function show(index: number) {
@@ -83,6 +97,8 @@ export function SellerForm() {
     setPhotos([]);
     setComplete(null);
     setPartial(null);
+    setCustomCondition(false);
+    setCustomDrive(false);
     setValues(initial);
     requestId.current = "";
     show(0);
@@ -121,9 +137,12 @@ export function SellerForm() {
       }
       setErrors(issues);
       requestAnimationFrame(() => {
-        const first = card.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-        const section = first?.closest("details");
-        if (section) section.open = true;
+        const first = card.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]');
+        let section = first?.closest("details");
+        while (section) {
+          section.open = true;
+          section = section.parentElement?.closest("details");
+        }
         first?.focus();
       });
       return;
@@ -167,13 +186,13 @@ export function SellerForm() {
     const custom = brand ? manualMake : field === "model" && manualModel;
     return (
       <label className={styles.field}>
-        <span className={brand || ["month", "year", "unit"].includes(field) ? "sr-only" : ""}>{label}</span>
+        <span className={brand || ["month", "year"].includes(field) ? "sr-only" : ""}>{label}</span>
         <span className={styles.control}>
           <select name={field} value={values[field]} disabled={disabled}
             aria-invalid={!custom && !!errors[field]} aria-required={label.endsWith("*")}
             onChange={event => change(field, event.target.value)}
             className={values[field] ? "" : styles.placeholder}>
-            {field !== "unit" && <option value="">{placeholder}</option>}
+            <option value="">{placeholder}</option>
             {options.map(option => <option key={option}>{option}</option>)}
           </select>
           <ChevronDown size={18} />
@@ -200,6 +219,30 @@ export function SellerForm() {
         </div>
         {error(field)}
       </fieldset>
+    );
+  }
+
+  function shortcut(label: string, yes: string, other: string, custom: boolean,
+    quickAnswers: Partial<Record<Field, string>>, setCustom: (custom: boolean) => void) {
+    const keys = Object.keys(quickAnswers) as Field[];
+    const selected = !custom && keys.every(key => values[key] === quickAnswers[key]);
+    const invalid = !custom && keys.some(key => errors[key]);
+    return (
+      <div className={styles.radio} role="group" aria-label={label} data-invalid={invalid} aria-describedby={invalid ? "shortcut-error" : undefined} tabIndex={-1}>
+        {label}
+        <div>
+          <button type="button" aria-pressed={selected} onClick={() => {
+            setCustom(false);
+            patch(quickAnswers);
+          }}>{yes}</button>
+          <button type="button" aria-pressed={custom} onClick={() => {
+            if (custom) return;
+            setCustom(true);
+            patch(Object.fromEntries(keys.map(key => [key, ""])));
+          }}>{other}</button>
+        </div>
+        {invalid && <span id="shortcut-error" className={styles.error} role="alert">Bitte auswählen.</span>}
+      </div>
     );
   }
 
@@ -246,10 +289,6 @@ export function SellerForm() {
           <div className={styles.progress} aria-hidden>
             <span style={{ transform: `scaleX(${(step + 1) / steps.length})` }} />
           </div>
-          {optionalStep && <div className={styles.optional}>
-            Freiwillige Angaben
-            {canSkip && <button type="submit" disabled={preparing}>Überspringen <ArrowRight size={16} /></button>}
-          </div>}
           <fieldset disabled={!!sending} className={styles.fields} key={step}>
             {step === 0 && <>
               <div>
@@ -275,102 +314,105 @@ export function SellerForm() {
                   {select("year", "Jahr *", years, "Jahr")}
                 </div>
               </fieldset>
+              {select("mileage", "Kilometerstand *", mileageBands, "Kilometerbereich auswählen")}
             </>}
             {step === 1 && <>
-              {select("mileage", "Kilometerstand *", mileageBands, "Kilometerbereich auswählen")}
-              {select("fuel", "Kraftstoffart *", choices.fuel)}
-              {select("gearbox", "Getriebe *", choices.gearbox)}
-              <div className={styles.power}>
-                {input("power", "Leistung *", { inputMode: "decimal", placeholder: "z. B. 204" })}
-                {select("unit", "Einheit *", choices.unit)}
+              {select("power", "Leistung *", powerOptions, "PS / kW auswählen")}
+              {shortcut("Antrieb *", "Elektro · Automatik", "Andere Kombination", customDrive,
+                { fuel: "Elektro", gearbox: "Automatik", oilChange: "" }, setCustomDrive)}
+              {customDrive && <div className={styles.drive}>
+                {select("fuel", "Kraftstoffart *", choices.fuel, "Antrieb")}
+                {select("gearbox", "Getriebe *", choices.gearbox, "Getriebe")}
+              </div>}
+              <div className={styles.pair}>
+                {select("body", "Karosserieform *", choices.body, "Auswählen")}
+                {input("previousOwners", "Vorbesitzer *", { inputMode: "numeric", maxLength: 2, placeholder: "0 bei Erstbesitz" })}
               </div>
-              {select("body", "Karosserieform *", choices.body)}
+              <HuPicker value={values.hu} invalid={!!errors.hu} onChange={value => change("hu", value)} />
               <details className={styles.extra}>
-                <summary>Variante, Farbe, Türen & FIN</summary>
-                {input("variant", "Variante / Motorisierung", { maxLength: 120, placeholder: "z. B. Long Range AWD" })}
-                <div className={styles.pair}>
-                  {input("color", "Außenfarbe", { maxLength: 60 })}
-                  {select("doors", "Anzahl der Türen", choices.doors, "Türen")}
-                </div>
-                {input("vin", "Fahrzeugidentifikationsnummer (FIN)", { maxLength: 17, autoCapitalize: "characters" })}
+                <summary>Batterie, Ausstattung & weitere Daten</summary>
+                <details className={styles.extra}>
+                  <summary>Batterie & Laden</summary>
+                  {input("capacity", "Batteriekapazität", { inputMode: "decimal", placeholder: "z. B. 77" }, "kWh")}
+                  {input("soh", "Batteriezustand (SoH)", { inputMode: "decimal", placeholder: "z. B. 95" }, "%")}
+                  <p className={styles.hint}>Der State of Health zeigt die verbleibende Kapazität im Vergleich zur neuen Batterie.</p>
+                  {input("range", "Elektrische Reichweite", { inputMode: "numeric" }, "km")}
+                  {radio("warranty", "Batteriegarantie")}
+                  {radio("cable", "Ladekabel vorhanden")}
+                  {radio("certificate", "Batteriezertifikat vorhanden")}
+                </details>
+                <details className={styles.extra}>
+                  <summary>Ausstattung</summary>
+                  <div className={styles.equipment}>
+                    {equipment.map(item => (
+                      <label key={item}>
+                        <input type="checkbox" name="equipment" value={item} checked={values.equipment.includes(item)}
+                          onChange={event => change("equipment", event.target.checked
+                            ? [...values.equipment, item] : values.equipment.filter(entry => entry !== item))} />
+                        {item}
+                      </label>
+                    ))}
+                  </div>
+                  {textarea("extras", "Weitere Sonderausstattung")}
+                </details>
+                <details className={styles.extra}>
+                  <summary>Wartung, Schlüssel & Bereifung</summary>
+                  {radio("serviceBook", "Scheckheft vorhanden")}
+                  {input("inspection", "Letzte Inspektion", { type: "month", max: currentMonth() })}
+                  {values.fuel !== "Elektro" && input("oilChange", "Letzter Ölwechsel", { type: "month", max: currentMonth() })}
+                  {input("keys", "Anzahl der Fahrzeugschlüssel", { inputMode: "numeric", maxLength: 2 })}
+                  {select("tires", "Bereifung", choices.tires)}
+                  {radio("extraTires", "Zusätzlicher Reifensatz vorhanden")}
+                </details>
+                <details className={styles.extra}>
+                  <summary>Variante, Farbe, Türen & FIN</summary>
+                  {input("variant", "Variante / Motorisierung", { maxLength: 120, placeholder: "z. B. Long Range AWD" })}
+                  <div className={styles.pair}>
+                    {input("color", "Außenfarbe", { maxLength: 60 })}
+                    {select("doors", "Anzahl der Türen", choices.doors, "Türen")}
+                  </div>
+                  {input("vin", "Fahrzeugidentifikationsnummer (FIN)", { maxLength: 17, autoCapitalize: "characters" })}
+                </details>
               </details>
             </>}
             {step === 2 && <>
               {select("condition", "Allgemeiner Zustand *", choices.condition)}
-              {radio("roadworthy", "Fahrbereit *")}
-              {radio("accidentFree", "Unfallfrei *")}
-              {values.accidentFree === "Nein" && select("repairs", "Unfallschäden", choices.repairs)}
-              {radio("engineDamage", "Motorschaden *")}
-              {radio("gearboxDamage", "Getriebeschaden *")}
-              <details className={styles.extra}>
-                <summary>Weitere Angaben zum Zustand</summary>
-                {radio("defects", "Sonstige technische Mängel")}
-                {radio("lights", "Kontrollleuchten aktiv")}
-                {radio("scratches", "Kratzer und Dellen")}
-                {radio("rust", "Rostschäden")}
-                {radio("hail", "Hagelschaden")}
-                {radio("nonSmoker", "Nichtraucherfahrzeug")}
-              </details>
-              {textarea("message", "Beschreibung bekannter Mängel")}
+              {!immobile && shortcut("Fahrbereit, unfallfrei und ohne Motor- oder Getriebeschaden? *",
+                "Ja, trifft zu", "Einzeln angeben", customCondition,
+                { roadworthy: "Ja", accidentFree: "Ja", engineDamage: "Nein", gearboxDamage: "Nein", repairs: "" },
+                setCustomCondition)}
+              {customCondition && <>
+                {!immobile && radio("roadworthy", "Fahrbereit *")}
+                {radio("accidentFree", "Unfallfrei *")}
+                {values.accidentFree === "Nein" && select("repairs", "Unfallschäden", choices.repairs)}
+                {radio("engineDamage", "Motorschaden *")}
+                {radio("gearboxDamage", "Getriebeschaden *")}
+              </>}
+              <div className={styles.pair}>
+                {select("timing", "Verkauf ab *", choices.timing, "Zeitpunkt")}
+                {input("price", "Wunschpreis", { inputMode: "numeric", autoComplete: "off", placeholder: "Ganze Euro" }, "€")}
+              </div>
+              {select("financing", "Finanziert oder geleast? *", choices.financing)}
+              {select("authority", "Verkaufsberechtigung *", choices.authority)}
+              <div>
+                <details className={styles.extra}>
+                  <summary>Fahrzeugfotos {photos.length ? `(${photos.length})` : "hinzufügen"}</summary>
+                  <Photos items={photos} change={setPhotos} busy={preparing} setBusy={setPreparing} />
+                </details>
+                <details className={styles.extra}>
+                  <summary>Mängel & weitere Angaben</summary>
+                  {textarea("message", "Beschreibung bekannter Mängel")}
+                    {radio("defects", "Sonstige technische Mängel")}
+                    {radio("lights", "Kontrollleuchten aktiv")}
+                    {radio("scratches", "Kratzer und Dellen")}
+                    {radio("rust", "Rostschäden")}
+                    {radio("hail", "Hagelschaden")}
+                    {radio("nonSmoker", "Nichtraucherfahrzeug")}
+                  {radio("registered", "Fahrzeug angemeldet")}
+                </details>
+              </div>
             </>}
             {step === 3 && <>
-              <div>
-                <label className={styles.field}>TÜV / HU gültig bis *
-                  <span className={styles.control}>
-                    <input type="month" name="hu" aria-required value={noHu ? "" : values.hu}
-                      aria-invalid={!!errors.hu} onChange={event => change("hu", event.target.value)} />
-                  </span>
-                </label>
-                <div className={styles.hu}>
-                  {["Abgelaufen", "Keine HU"].map(item => (
-                    <button type="button" aria-pressed={values.hu === item} key={item}
-                      onClick={() => change("hu", values.hu === item ? "" : item)}>{item}</button>
-                  ))}
-                </div>
-                {error("hu")}
-              </div>
-              {input("previousOwners", "Anzahl der Vorbesitzer *", { inputMode: "numeric", maxLength: 2, placeholder: "0 bei Erstbesitz" })}
-              {radio("serviceBook", "Scheckheft vorhanden")}
-              <details className={styles.extra}>
-                <summary>Service, Schlüssel & Bereifung</summary>
-                {input("inspection", "Letzte Inspektion", { type: "month", max: currentMonth() })}
-                {values.fuel !== "Elektro" && input("oilChange", "Letzter Ölwechsel", { type: "month", max: currentMonth() })}
-                {input("keys", "Anzahl der Fahrzeugschlüssel", { inputMode: "numeric", maxLength: 2 })}
-                {select("tires", "Bereifung", choices.tires)}
-                {radio("extraTires", "Zusätzlicher Reifensatz vorhanden")}
-              </details>
-            </>}
-            {step === 4 && <>
-              <div className={styles.equipment}>
-                {equipment.map(item => (
-                  <label key={item}>
-                    <input type="checkbox" name="equipment" value={item} checked={values.equipment.includes(item)}
-                      onChange={event => change("equipment", event.target.checked
-                        ? [...values.equipment, item] : values.equipment.filter(entry => entry !== item))} />
-                    {item}
-                  </label>
-                ))}
-              </div>
-              {textarea("extras", "Weitere Sonderausstattung")}
-            </>}
-            {step === 5 && <>
-              {input("capacity", "Batteriekapazität", { inputMode: "decimal", placeholder: "z. B. 77" }, "kWh")}
-              {input("soh", "Batteriezustand (SoH)", { inputMode: "decimal", placeholder: "z. B. 95" }, "%")}
-              <p className={styles.hint}>Der State of Health zeigt die verbleibende Kapazität im Vergleich zur neuen Batterie.</p>
-              {input("range", "Elektrische Reichweite", { inputMode: "numeric" }, "km")}
-              {radio("warranty", "Batteriegarantie")}
-              {radio("cable", "Ladekabel vorhanden")}
-              {radio("certificate", "Batteriezertifikat vorhanden")}
-            </>}
-            {step === 6 && <>
-              {input("price", "Preisvorstellung (optional)", { type: "text", inputMode: "numeric", autoComplete: "off", placeholder: "Betrag in ganzen Euro" }, "€")}
-              {select("timing", "Gewünschter Verkaufszeitpunkt *", choices.timing)}
-              {radio("registered", "Fahrzeug angemeldet")}
-              {select("financing", "Fahrzeug finanziert oder geleast *", choices.financing)}
-              {select("authority", "Fahrzeughalter / Verkaufsberechtigung *", choices.authority)}
-            </>}
-            {step === 7 && <Photos items={photos} change={setPhotos} busy={preparing} setBusy={setPreparing} />}
-            {step === 8 && <>
               <p className={styles.summary}>{make} {model} · {values.month}/{values.year} · {values.mileage} · {photos.length} {photos.length === 1 ? "Foto" : "Fotos"}</p>
               <div className={styles.pair}>
                 {input("firstName", "Vorname *", { autoComplete: "given-name", maxLength: 80 })}
@@ -407,7 +449,7 @@ export function SellerForm() {
             </button>
           </div>
           <div className={styles.foot}>
-            <span>{!optionalStep && "* Pflichtfelder"}</span>
+            <span>* Pflichtfelder</span>
             <a href="/datenschutz" target="_blank" rel="noopener">Datenschutz <ArrowUpRight size={14} /></a>
           </div>
         </form>
