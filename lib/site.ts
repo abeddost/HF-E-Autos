@@ -80,6 +80,7 @@ export const site = {
 
   nav: [
     { label: "Bestand", href: "/unsere-angebote" },
+    { label: "Auto verkaufen", href: "/auto-verkaufen" },
     { label: "Leistungen", href: "/leistungen" },
     { label: "Über uns", href: "/ueber-uns" },
     { label: "Kontakt", href: "/kontakt" },
@@ -137,6 +138,7 @@ export const site = {
       title: "Fahrzeuge",
       links: [
         { label: "Alle Fahrzeuge", href: "/unsere-angebote" },
+        { label: "Auto verkaufen", href: "/auto-verkaufen" },
         { label: "Elektro", href: "/unsere-angebote?fuel=Elektro" },
         { label: "Plug-in-Hybrid", href: "/unsere-angebote?fuel=Plug-in-Hybrid" },
       ],

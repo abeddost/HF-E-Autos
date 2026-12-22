@@ -9,7 +9,7 @@ export function WhatsAppButton() {
   // contact option there, and the floating button would otherwise overlap
   // those pages' own form/CTA buttons on mobile
   const isVehicleDetail = /^\/unsere-angebote\/.+/.test(pathname ?? "");
-  if (pathname === "/kontakt" || isVehicleDetail) return null;
+  if (pathname === "/kontakt" || pathname === "/auto-verkaufen" || pathname === "/admin" || isVehicleDetail) return null;
 
   return (
     <a

@@ -32,6 +32,80 @@ form shows phone / e-mail fallbacks.
 If no KV/Redis vars are set, the sync writes to `data/vehicles.json` (local dev
 only – serverless filesystems are read-only).
 
+## EV purchase requests
+
+Sellers use `/auto-verkaufen`. The form collects a request for a personal
+assessment. It does not calculate an automated offer. Staff use `/admin`
+to find requests, view contact details, track status and record internal notes.
+
+### Supabase setup
+
+1. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local` and
+   in each deployment environment. Restart Next.js after environment changes.
+   These are the only Supabase variables the app uses.
+2. Run [the base migration](supabase/migrations/202612220001_hf_ankauf.sql)
+   followed by [the questionnaire and photos migration](supabase/migrations/202612220002_hf_ankauf_details.sql)
+   in the project's SQL Editor. Run each once. Existing installations with
+   the base migration need only the second file. These create `hf_ankauf_leads`,
+   `hf_ankauf_admins` and a private `hf-ankauf-fotos` bucket with
+   [row-level security policies](https://supabase.com/docs/guides/database/postgres/row-level-security).
+3. In **Authentication → Users**, create a confirmed email/password user for
+   each staff member, or use an existing confirmed user. Copy the user's UUID.
+   Run the following in SQL Editor after replacing the placeholder.
+
+   ```sql
+   insert into public.hf_ankauf_admins (user_id)
+   values ('REPLACE_WITH_AUTH_USER_UUID')
+   on conflict do nothing;
+   ```
+
+4. Log in at `/admin` with that user's email and password. Submit a test
+   request via `/auto-verkaufen`, refresh the inbox and verify you can change
+   its status. Upload a test photo and confirm it is visible to an admin.
+   To delete a lead and its photos, remove the folder named after its UUID in
+   Storage before removing the lead row in Table Editor.
+5. For deployment, use HTTPS and review the existing privacy template and
+   retention practices before accepting real seller data.
+
+Only allowlisted users can read leads and update status, notes and revision.
+Remove a user's row from `hf_ankauf_admins` to revoke access. Admin sessions
+expire after at most one hour. Public inserts are restricted to seller fields.
+Use only a [publishable key](https://supabase.com/docs/guides/api/api-keys)
+for this configuration. A service-role key would bypass these policies.
+Server-only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` remain supported
+for existing deployments and take precedence if set.
+The public insert endpoint is writable by anyone with the publishable key.
+Consider additional abuse controls if spam becomes a problem.
+
+### Vehicle photos and consent
+
+The browser prepares up to 16 photos (JPG, PNG, WebP, 12 MB per original)
+and sends them individually after the lead is saved. The server re-encodes
+the JPEGs. The [Storage policies](https://supabase.com/docs/guides/storage/security/access-control)
+allow new uploads only to the exact paths declared by a lead during its first
+24 hours. Admins view photos through authenticated, uncached routes. A failed
+upload can be retried from the same page. Missing files are flagged in the inbox.
+The optional email marketing checkbox records a preference alongside the
+lead creation time. No marketing messages are sent.
+
+### Offline form testing
+
+For development only, set `ANKAUF_DEV_PASSWORD` to a random test password in
+`.env.development.local`. Launch with both Supabase variables empty.
+
+```sh
+NEXT_PUBLIC_SUPABASE_URL='' NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='' npm run dev -- --hostname 127.0.0.1
+```
+
+Use synthetic records only. The development server stores them in the ignored
+`.ankauf/` directory and accepts the test password at `/admin`. No local
+records are uploaded. With Supabase configured or in production, offline mode
+is disabled and failed submissions show a telephone fallback.
+
+The quick-select brand icons in `public/marken/` come from
+[Simple Icons](https://github.com/simple-icons/simple-icons/tree/13.21.0).
+The [driving photo](public/images/ankauf-abend.webp) and [charging detail](public/images/ankauf-laden.webp) were created with built-in image generation. See [the prompts](docs/ankauf-image.md).
+
 ## mobile.de sync
 
 - Client + mapping: [`lib/mobileDe.ts`](lib/mobileDe.ts)
@@ -80,7 +154,7 @@ curl "http://localhost:3000/api/sync-vehicles?sync=1&token=$SYNC_SECRET"
 ## Pages
 
 `/` · `/unsere-angebote` · `/unsere-angebote/[vehicleSlug]` · `/ueber-uns` ·
-`/leistungen` · `/kontakt` · `/impressum` · `/datenschutz`
+`/leistungen` · `/kontakt` · `/auto-verkaufen` · `/admin` · `/impressum` · `/datenschutz`
 
 ## Editing content
 

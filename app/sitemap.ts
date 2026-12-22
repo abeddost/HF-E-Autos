@@ -14,6 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily",
       priority: 0.9,
     },
+    { url: `${base}/auto-verkaufen`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
     { url: `${base}/leistungen`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
     { url: `${base}/ueber-uns`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
     { url: `${base}/kontakt`, lastModified: now, changeFrequency: "yearly", priority: 0.5 },

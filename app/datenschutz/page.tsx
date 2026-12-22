@@ -61,6 +61,20 @@ export default function DatenschutzPage() {
             Bearbeitung nicht mehr erforderlich sind und keine gesetzlichen
             Aufbewahrungsfristen entgegenstehen.
           </p>
+          <p className="mt-2">
+            Wenn Sie uns Ihr E-Auto über das Ankaufsformular anbieten, speichern wir
+            Ihre Kontaktdaten, Angaben zu Fahrzeug, Finanzierung und Verkauf sowie
+            freiwillig übermittelte Fotos und die Fahrzeugidentifikationsnummer bei
+            Supabase. Wir nutzen diese Daten für die Bewertung und die Bearbeitung
+            Ihrer Anfrage. Bitte entfernen Sie vor dem Hochladen personenbezogene
+            Informationen aus Ihren Fotos.
+          </p>
+          <p className="mt-2">
+            Die Einwilligung in E-Mail-Werbung ist freiwillig und wird getrennt von
+            Ihrer Anfrage erfasst. Sie können sie jederzeit durch eine Nachricht an{" "}
+            <a className="underline" href={`mailto:${site.email}`}>{site.email}</a>{" "}
+            widerrufen.
+          </p>
         </section>
 
         <section>

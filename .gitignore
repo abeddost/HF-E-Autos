@@ -32,3 +32,7 @@ yarn-error.log*
 
 # synced inventory cache (local dev only)
 /data/vehicles.json
+
+# Local development leads and Supabase project metadata
+/.ankauf/
+/supabase/.temp/

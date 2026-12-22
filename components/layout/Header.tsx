@@ -10,6 +10,7 @@ import { MobileNav } from "./MobileNav";
 
 export function Header() {
   const pathname = usePathname();
+  const sell = pathname === "/auto-verkaufen";
   const isHome = pathname === "/";
 
   const [scrolled, setScrolled] = useState(false);
@@ -46,7 +47,10 @@ export function Header() {
           : "border-b border-transparent text-white",
       )}
     >
-      <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between px-6 lg:px-10">
+      <div className={cn(
+        "mx-auto flex h-16 items-center justify-between px-6",
+        sell ? "min-[900px]:h-[76px] min-[900px]:px-[5vw]" : "max-w-[1400px] lg:px-10",
+      )}>
         <Link href="/" aria-label="Startseite" className="shrink-0">
           <Logo light={!solid} />
         </Link>
@@ -56,7 +60,11 @@ export function Header() {
             <Link
               key={item.href}
               href={item.href}
-              className="text-sm font-medium tracking-[0.02em] transition-opacity hover:opacity-70"
+              aria-current={pathname === item.href ? "page" : undefined}
+              className={cn(
+                "text-sm font-medium transition-opacity hover:opacity-70",
+                sell ? "aria-[current=page]:text-[#1049d8] aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-[10px]" : "tracking-[0.02em]",
+              )}
             >
               {item.label}
             </Link>

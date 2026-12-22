@@ -1,0 +1,82 @@
+import "server-only";
+import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { cookies } from "next/headers";
+import { createClient } from "@supabase/supabase-js";
+import type { Lead } from "./schema";
+
+const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const devPassword = process.env.ANKAUF_DEV_PASSWORD;
+export const local = process.env.NODE_ENV === "development" && !url && !key && !!devPassword;
+export const configured = local || !!(url && key);
+const cookie = "hf-ankauf-session";
+
+export function supabase(token?: string) {
+  if (!url || !key) throw new Error("Missing Supabase configuration");
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
+    },
+  });
+}
+
+// Synchronous read/modify/write is limited to a single local development server.
+const directory = ".ankauf";
+function readLocal<T>(file: string, fallback: T): T {
+  if (!local) throw new Error("Local storage disabled");
+  const path = `${directory}/${file}.json`;
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : fallback;
+}
+function writeLocal(file: string, value: unknown) {
+  if (!local) throw new Error("Local storage disabled");
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const path = `${directory}/${file}.json`;
+  writeFileSync(path + ".tmp", JSON.stringify(value), { mode: 0o600 });
+  renameSync(path + ".tmp", path);
+}
+export const readLeads = () => readLocal<Lead[]>("leads", []);
+export const writeLeads = (leads: Lead[]) => writeLocal("leads", leads);
+
+async function isMember(token: string) {
+  // Postgres verifies the JWT and only exposes the signed-in user's own row.
+  const { data, error } = await supabase(token).from("hf_ankauf_admins").select("user_id").maybeSingle();
+  return !error && !!data;
+}
+
+export async function beginSession(email: string, password: string) {
+  let token: string;
+  let maxAge = 3600;
+  if (local) {
+    if (password !== devPassword) return false;
+    token = randomBytes(32).toString("hex");
+    writeLocal("session", { token, expires: Date.now() + maxAge * 1000 });
+  } else {
+    const { data, error } = await supabase().auth.signInWithPassword({ email, password });
+    if (error || !data.session || !(await isMember(data.session.access_token))) return false;
+    token = data.session.access_token;
+    maxAge = Math.min(maxAge, data.session.expires_in);
+  }
+  (await cookies()).set(cookie, token, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/admin", maxAge,
+  });
+  return true;
+}
+
+export async function endSession() {
+  const jar = await cookies();
+  if (local) writeLocal("session", null);
+  jar.set(cookie, "", { path: "/admin", maxAge: 0 });
+}
+
+export async function adminSession() {
+  const token = (await cookies()).get(cookie)?.value;
+  if (!token || !configured) return null;
+  if (local) {
+    const session = readLocal<{ token: string; expires: number } | null>("session", null);
+    return session?.token === token && session.expires > Date.now() ? { db: null } : null;
+  }
+  return (await isMember(token)) ? { db: supabase(token) } : null;
+}
