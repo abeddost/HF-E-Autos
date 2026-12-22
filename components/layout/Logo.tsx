@@ -9,10 +9,11 @@ interface LogoProps {
 export function Logo({ light, className }: LogoProps) {
   return (
     <Image
-      src={light ? "/logo-white.png" : "/logo.png"}
+      src={light ? "/optimized/logo-white.webp" : "/optimized/logo.webp"}
       alt="HF E-Autos"
       width={1785}
       height={288}
+      unoptimized
       priority
       className={cn(
         "h-8 w-auto sm:h-9",

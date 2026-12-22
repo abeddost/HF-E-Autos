@@ -25,7 +25,7 @@ export default function SellPage() {
     <div className={styles.page}>
       <section className={styles.hero} aria-labelledby="sell-heading">
         <div className={styles.intro}>
-          <Image src="/images/ankauf-abend.webp" alt="" fill priority quality={90} sizes="(max-width: 899px) 100vw, 55vw" />
+          <Image src="/images/ankauf-abend.webp" alt="" fill priority unoptimized />
           <div className={styles.copy}>
             <p className={styles.kicker}>Direktankauf in Wiesbaden</p>
             <h1 id="sell-heading">E-Auto <br />verkaufen.</h1>
@@ -50,7 +50,7 @@ export default function SellPage() {
           <p>Lieber persönlich? <a href={`tel:${site.phone.tel}`}>{site.phone.display} <ArrowUpRight size={17} /></a></p>
         </div>
         <div className={styles.detail}>
-          <Image src="/images/ankauf-laden.webp" alt="Ladekabel am Ladeanschluss eines silbernen Elektroautos" fill sizes="(max-width: 899px) 100vw, 48vw" />
+          <Image src="/images/ankauf-laden.webp" alt="Ladekabel am Ladeanschluss eines silbernen Elektroautos" fill unoptimized />
         </div>
       </section>
     </div>

@@ -27,6 +27,7 @@ export function VehicleCard({ vehicle, priority = false }: VehicleCardProps) {
             alt={vehicle.fullName}
             fill
             priority={priority}
+            referrerPolicy="no-referrer"
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
             className="object-cover transition-transform duration-500 ease-[var(--ease-out-soft)] group-hover:scale-[1.03]"
           />

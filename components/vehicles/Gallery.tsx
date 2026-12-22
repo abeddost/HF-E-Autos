@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { vehicleThumbnail } from "@/lib/imageLoader";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 
@@ -51,20 +52,15 @@ export function Gallery({ images, alt }: GalleryProps) {
           if (Math.abs(delta) > 40) go(index + (delta < 0 ? 1 : -1));
         }}
       >
-        {images.map((src, i) => (
-          <Image
-            key={src}
-            src={src}
-            alt={i === index ? alt : ""}
-            fill
-            priority={i === 0}
-            sizes="(max-width: 1024px) 100vw, 66vw"
-            className={cn(
-              "object-cover transition-opacity duration-500",
-              i === index ? "opacity-100" : "opacity-0",
-            )}
-          />
-        ))}
+        <Image
+          src={images[index]}
+          alt={alt}
+          fill
+          priority
+          referrerPolicy="no-referrer"
+          sizes="(max-width: 1024px) 100vw, 66vw"
+          className="object-cover"
+        />
 
         {count > 1 ? (
           <>
@@ -93,10 +89,11 @@ export function Gallery({ images, alt }: GalleryProps) {
               aria-label={`Bild ${i + 1} anzeigen`}
             >
               <Image
-                src={src}
+                src={vehicleThumbnail(src)}
                 alt=""
                 fill
-                sizes="100px"
+                unoptimized
+                referrerPolicy="no-referrer"
                 className="object-cover"
               />
             </button>

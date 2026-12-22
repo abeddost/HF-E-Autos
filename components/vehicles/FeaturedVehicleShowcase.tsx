@@ -104,6 +104,7 @@ export function FeaturedVehicleShowcase({ vehicles }: FeaturedVehicleShowcasePro
               alt={vehicle.fullName}
               fill
               priority
+              referrerPolicy="no-referrer"
               sizes="(max-width: 1024px) 100vw, 50vw"
               className="object-cover"
             />

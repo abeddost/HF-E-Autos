@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { vehicleThumbnail } from "@/lib/imageLoader";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { site, whatsappLink } from "@/lib/site";
 
@@ -310,7 +311,7 @@ function CarRow({ car }: { car: InquiryCar }) {
     <>
       <span className="relative h-12 w-16 shrink-0 overflow-hidden rounded bg-[var(--color-bg-alt)]">
         {car.thumb ? (
-          <Image src={car.thumb} alt="" fill sizes="64px" className="object-cover" />
+          <Image src={vehicleThumbnail(car.thumb)} alt="" fill unoptimized referrerPolicy="no-referrer" className="object-cover" />
         ) : null}
       </span>
       <span className="min-w-0 flex-1">

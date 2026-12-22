@@ -1,7 +1,17 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
+import { buildImages } from "./scripts/buildImages";
+
+// Use only sizes supported by the mobile.de photo service.
+const deviceSizes = [640, 1024, 1600];
+const imageSizes = [240];
 
 const nextConfig: NextConfig = {
   images: {
+    loader: "custom",
+    loaderFile: "./lib/imageLoader.ts",
+    deviceSizes,
+    imageSizes,
     remotePatterns: [
       { protocol: "https", hostname: "**.mobile.de" },
       { protocol: "https", hostname: "**.classistatic.de" },
@@ -16,4 +26,9 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default async function config(phase: string) {
+  if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_BUILD) {
+    await buildImages([...imageSizes, ...deviceSizes]);
+  }
+  return nextConfig;
+}
